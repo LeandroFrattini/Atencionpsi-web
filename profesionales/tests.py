@@ -176,6 +176,31 @@ class GenerarImagenesAdminActionTests(TestCase):
         self.assertEqual(len(nombres), 1)
         self.assertTrue(nombres[0].endswith('_feed.jpg'))
 
+    def test_descarga_un_zip_con_la_historia_y_el_feed_juntos(self):
+        url = reverse('admin:profesionales_psicologo_changelist')
+        resp = self.client.post(url, {
+            'action': 'generar_historia_y_feed_action',
+            '_selected_action': [self.psico.pk],
+            'apply': '1',
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'application/zip')
+        nombres = sorted(zipfile.ZipFile(BytesIO(resp.content)).namelist())
+        self.assertEqual(len(nombres), 2)
+        self.assertTrue(nombres[0].endswith('_feed.jpg'))
+        self.assertTrue(nombres[1].endswith('_historia.jpg'))
+        self.assertEqual(nombres[0].rsplit('_', 1)[0], nombres[1].rsplit('_', 1)[0])
+
+    def test_historia_y_feed_muestra_la_pantalla_intermedia(self):
+        url = reverse('admin:profesionales_psicologo_changelist')
+        resp = self.client.post(url, {
+            'action': 'generar_historia_y_feed_action',
+            '_selected_action': [self.psico.pk],
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Generar historia y feed de Instagram')
+        self.assertContains(resp, 'Lic. Prueba Admin')
+
 
 class FotoOptimizadaTests(TestCase):
     """

@@ -146,7 +146,7 @@ class PsicologoAdmin(admin.ModelAdmin):
     pago_mes_actual.short_description = 'Pagó este mes'
 
     actions = [
-        'generar_imagenes_action', 'generar_imagen_feed_action',
+        'generar_historia_y_feed_action', 'generar_imagenes_action', 'generar_imagen_feed_action',
         'crear_acceso_portal_action', 'marcar_pago_mes_action',
     ]
 
@@ -276,6 +276,41 @@ class PsicologoAdmin(admin.ModelAdmin):
         return TemplateResponse(request, 'admin/generar_imagen_feed.html', context)
 
     generar_imagen_feed_action.short_description = 'Generar post de feed de Instagram'
+
+    def generar_historia_y_feed_action(self, request, queryset):
+        """Genera la historia (1080x1920) Y el post de feed (1080x1350) de cada profesional seleccionado
+        y las devuelve juntas en un solo zip (mucha gente lleva las dos)."""
+        from .generador_imagenes import generar_imagen_feed, generar_imagen_story
+
+        if 'apply' in request.POST:
+            telefono_manual = request.POST.get('telefono_manual', '').strip()
+            buf = BytesIO()
+            with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+                for p in queryset:
+                    nombre_slug = p.slug or p.nombre.lower().replace(' ', '-')
+                    for sufijo, imagen in (
+                        ('historia', generar_imagen_story(p, telefono_manual=telefono_manual or None)),
+                        ('feed', generar_imagen_feed(p)),
+                    ):
+                        imagen_buf = BytesIO()
+                        imagen.save(imagen_buf, 'JPEG', quality=92)
+                        zf.writestr(f'{nombre_slug}_{sufijo}.jpg', imagen_buf.getvalue())
+
+            buf.seek(0)
+            response = HttpResponse(buf.read(), content_type='application/zip')
+            response['Content-Disposition'] = 'attachment; filename="historia_y_feed_psicologos.zip"'
+            return response
+
+        context = {
+            **self.admin_site.each_context(request),
+            'title': 'Generar historia y feed de Instagram',
+            'queryset': queryset,
+            'action_checkbox_name': helpers.ACTION_CHECKBOX_NAME,
+            'media': self.media,
+        }
+        return TemplateResponse(request, 'admin/generar_historia_y_feed.html', context)
+
+    generar_historia_y_feed_action.short_description = 'Generar historia + feed de Instagram (las dos juntas)'
 
     def marcar_pago_mes_action(self, request, queryset):
         """
